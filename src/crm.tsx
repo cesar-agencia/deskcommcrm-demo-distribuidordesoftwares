@@ -4,7 +4,7 @@ import { ChatCircle } from '@phosphor-icons/react/dist/icons/ChatCircle';
 import { DownloadSimple } from '@phosphor-icons/react/dist/icons/DownloadSimple';
 import { PencilSimple } from '@phosphor-icons/react/dist/icons/PencilSimple';
 import { Plus } from '@phosphor-icons/react/dist/icons/Plus';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { downloadCsv } from './csv';
 import { brl, dayAt, matches, newId } from './data';
@@ -184,6 +184,7 @@ export function BoardPage() {
   const [editing, setEditing] = useState<{ stage: string; deal?: Deal } | null>(null);
   const [pipelineEditor, setPipelineEditor] = useState(false);
   const [dropStage, setDropStage] = useState('');
+  const dragged = useRef<string | null>(null);
   const pipeline = data.pipelines.find((item) => item.id === id);
   if (!pipeline) return <div className="page"><Empty title="Funil indisponível"><Link className="text-link" to="/app/kanban">Voltar para funis</Link></Empty></div>;
   const pipelineId = pipeline.id;
@@ -226,20 +227,35 @@ export function BoardPage() {
       {pipeline.stages.map((stage, index) => {
         const items = deals.filter((deal) => deal.stage === stage);
         return <section key={stage} aria-label={stage} className={`board-column ${dropStage === stage ? 'board-column-over' : ''}`}
-          onDragOver={(event) => { event.preventDefault(); setDropStage(stage); }}
-          onDrop={(event) => { event.preventDefault(); setDropStage(''); moveDeal(event.dataTransfer.getData('text/plain'), stage); }}>
+          onDragOver={(event) => {
+            if (!dragged.current) return;
+            event.preventDefault();
+            event.dataTransfer.dropEffect = 'move';
+            setDropStage(stage);
+          }}
+          onDrop={(event) => {
+            if (!dragged.current) return;
+            event.preventDefault();
+            moveDeal(dragged.current, stage);
+            dragged.current = null;
+            setDropStage('');
+          }}>
           <header><div><span className={`stage-dot stage-${index % 5}`} /><h2>{stage}</h2><Badge variant="neutral">{items.length}</Badge></div>
             <Button variant="ghost" size="icon" aria-label={`Criar negócio em ${stage}`} onClick={() => setEditing({ stage })}><Plus /></Button></header>
           <p className="board-total">{brl.format(items.reduce((total, deal) => total + deal.value, 0))}</p>
-          {items.map((deal) => {
+          <div className="board-column-cards">{items.map((deal) => {
             const contact = data.contacts.find((person) => person.id === deal.contactId);
             return <button type="button" className="deal-card" key={deal.id} draggable
-              onDragStart={(event) => { event.dataTransfer.setData('text/plain', deal.id); event.dataTransfer.effectAllowed = 'move'; }}
-              onDragEnd={() => setDropStage('')} onClick={() => setEditing({ stage: deal.stage, deal })}>
+              onDragStart={(event) => {
+                dragged.current = deal.id;
+                event.dataTransfer.setData('text/plain', deal.id);
+                event.dataTransfer.effectAllowed = 'move';
+              }}
+              onDragEnd={() => { dragged.current = null; setDropStage(''); }} onClick={() => setEditing({ stage: deal.stage, deal })}>
               <strong>{deal.name}</strong><span className="muted">{contact?.name || 'Sem contato'}</span><span className="deal-bottom"><span>{brl.format(deal.value)}</span><Avatar name={deal.owner} size="small" /></span>
             </button>;
           })}
-          {!items.length && <p className="board-empty">Nenhum negócio</p>}
+          {!items.length && <p className="board-empty">Nenhum negócio</p>}</div>
         </section>;
       })}
     </div>

@@ -14,7 +14,7 @@ import { Plus } from '@phosphor-icons/react/dist/icons/Plus';
 import { Robot } from '@phosphor-icons/react/dist/icons/Robot';
 import { UserPlus } from '@phosphor-icons/react/dist/icons/UserPlus';
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useNavigate, useSearchParams } from 'react-router';
 import { channels, clock, dayAt, formatDay, lastMessage, matches, newId, queues, team } from './data';
 import type { Channel, Contact, Conversation, Queue } from './data';
 import { modules } from './modules-data';
@@ -40,8 +40,7 @@ export function InboxPage() {
   const { data, setData, notify } = useDemo();
   const [params, setParams] = useSearchParams();
   const navigate = useNavigate();
-  const { id } = useParams();
-  const selectedId = id ?? params.get('id');
+  const selectedId = params.get('id');
   const [tab, setTab] = useState<(typeof tabs)[number]>('Todas');
   const [channel, setChannel] = useState('');
   const [filter, setFilter] = useState('');
@@ -182,7 +181,7 @@ function Thread({ conversation, contact, hasSelection, onToggleContact }: {
   const [transfer, setTransfer] = useState(false);
   const isClosed = conversation.queue === 'Encerradas';
 
-  useEffect(() => { if (timeline.current) timeline.current.scrollTop = timeline.current.scrollHeight; }, [conversation.messages]);
+  useEffect(() => { if (timeline.current) timeline.current.scrollTop = timeline.current.scrollHeight; }, [conversation.messages, hasSelection]);
 
   function updateConversation(patch: Partial<Conversation>, feedback: string) {
     setData((previous) => ({

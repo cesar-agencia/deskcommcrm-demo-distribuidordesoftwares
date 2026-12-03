@@ -9,7 +9,7 @@ import { Sun } from '@phosphor-icons/react/dist/icons/Sun';
 import { X } from '@phosphor-icons/react/dist/icons/X';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation } from 'react-router';
+import { BrowserRouter, Link, Navigate, NavLink, Outlet, Route, Routes, useLocation, useParams } from 'react-router';
 import { matches, team } from './data';
 import { AttentionPage, InboxPage } from './inbox';
 import { modules, preferences } from './modules-data';
@@ -47,6 +47,7 @@ function Shell() {
   const [collapsed, setCollapsed] = useState(false);
   const [search, setSearch] = useState(false);
   const [restarting, setRestarting] = useState(false);
+  const [topMenu, setTopMenu] = useState<'notifications' | 'profile' | null>(null);
   const profile = data.settings['/app/settings/profile']?.['Nome de exibição'] || team[0];
   const organization = data.settings['/app/settings/marca']?.['Nome na barra superior']
     || data.settings['/app/settings/tenant']?.['Nome da organização'] || 'Estúdio Horizonte';
@@ -67,11 +68,23 @@ function Shell() {
         event.preventDefault();
         setSearch((open) => !open);
       }
-      if (event.key === 'Escape') setMobileOpen(false);
+      if (event.key === 'Escape') {
+        setMobileOpen(false);
+        setTopMenu(null);
+      }
     }
     document.addEventListener('keydown', handleKey);
     return () => document.removeEventListener('keydown', handleKey);
   }, []);
+
+  useEffect(() => {
+    if (!topMenu) return;
+    function closeMenus(event: PointerEvent) {
+      if (event.target instanceof Element && !event.target.closest('.top-menu')) setTopMenu(null);
+    }
+    document.addEventListener('pointerdown', closeMenus);
+    return () => document.removeEventListener('pointerdown', closeMenus);
+  }, [topMenu]);
 
   function toggleTheme() {
     setData((previous) => ({ ...previous, theme: previous.theme === 'light' ? 'dark' : 'light' }));
@@ -130,24 +143,30 @@ function Shell() {
           <Button variant="ghost" size="icon" className="theme-top" aria-label={data.theme === 'light' ? 'Usar tema escuro' : 'Usar tema claro'} onClick={toggleTheme}>
             {data.theme === 'light' ? <Moon /> : <Sun />}
           </Button>
-          <details className="top-menu">
-            <summary className="top-menu-trigger" aria-label="Notificações"><Bell size={20} />{showNotifications && queueCount > 0 && <span className="notification-dot" />}</summary>
-            <div className="menu-card"><strong>Notificações</strong>
+          <div className="top-menu">
+            <button type="button" className="top-menu-trigger" aria-label="Notificações" aria-expanded={topMenu === 'notifications'}
+              onClick={() => setTopMenu((current) => current === 'notifications' ? null : 'notifications')}>
+              <Bell size={20} />{showNotifications && queueCount > 0 && <span className="notification-dot" />}
+            </button>
+            {topMenu === 'notifications' && <div className="menu-card"><strong>Notificações</strong>
               {showNotifications && queueCount > 0
-                ? <Link to="/app/painel" className="menu-action" onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}>{queueCount} {queueCount === 1 ? 'conversa na fila' : 'conversas na fila'}</Link>
+                ? <Link to="/app/painel" className="menu-action" onClick={() => setTopMenu(null)}>{queueCount} {queueCount === 1 ? 'conversa na fila' : 'conversas na fila'}</Link>
                 : <p className="muted">Nenhuma notificação de conversa.</p>}
-              <Link className="menu-action" to="/app/settings/notifications" onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}>Preferências de notificações</Link>
-            </div>
-          </details>
-          <details className="top-menu">
-            <summary className="top-menu-trigger profile-trigger" aria-label="Menu do perfil"><Avatar name={profile} size="small" /><span>{profile}</span><CaretDown size={13} /></summary>
-            <div className="menu-card">
+              <Link className="menu-action" to="/app/settings/notifications" onClick={() => setTopMenu(null)}>Preferências de notificações</Link>
+            </div>}
+          </div>
+          <div className="top-menu">
+            <button type="button" className="top-menu-trigger profile-trigger" aria-label="Menu do perfil" aria-expanded={topMenu === 'profile'}
+              onClick={() => setTopMenu((current) => current === 'profile' ? null : 'profile')}>
+              <Avatar name={profile} size="small" /><span>{profile}</span><CaretDown size={13} />
+            </button>
+            {topMenu === 'profile' && <div className="menu-card">
               <strong>{profile}</strong>
-              <Link className="menu-action" to="/app/settings/profile" onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}>Meu perfil</Link>
-              <Link className="menu-action" to="/app/settings/aparencia" onClick={(event) => event.currentTarget.closest('details')?.removeAttribute('open')}>Aparência</Link>
-              <button type="button" className="menu-action" onClick={(event) => { event.currentTarget.closest('details')?.removeAttribute('open'); setRestarting(true); }}>Restaurar dados da demo</button>
-            </div>
-          </details>
+              <Link className="menu-action" to="/app/settings/profile" onClick={() => setTopMenu(null)}>Meu perfil</Link>
+              <Link className="menu-action" to="/app/settings/aparencia" onClick={() => setTopMenu(null)}>Aparência</Link>
+              <button type="button" className="menu-action" onClick={() => { setTopMenu(null); setRestarting(true); }}>Restaurar dados da demo</button>
+            </div>}
+          </div>
         </div>
       </header>
       <main id="main-content" className={`main-content ${pathname.startsWith('/app/inbox') ? 'main-inbox' : ''}`} tabIndex={-1} key={pathname}>
@@ -183,6 +202,11 @@ function NotFound() {
   return <div className="page"><Empty title="Página indisponível na demo"><Link className="text-link" to="/app/inbox">Voltar ao Inbox</Link></Empty></div>;
 }
 
+function InboxLink() {
+  const { id } = useParams();
+  return <Navigate to={id ? `/app/inbox?id=${encodeURIComponent(id)}` : '/app/inbox'} replace />;
+}
+
 const hubPaths = Object.keys(hubs) as (keyof typeof hubs)[];
 
 createRoot(document.getElementById('root')!).render(
@@ -192,7 +216,8 @@ createRoot(document.getElementById('root')!).render(
         <Route path="/" element={<Navigate to="/app/inbox" replace />} />
         <Route path="/app" element={<Shell />}>
           <Route index element={<Navigate to="/app/inbox" replace />} />
-          <Route path="inbox/:id?" element={<InboxPage />} />
+          <Route path="inbox" element={<InboxPage />} />
+          <Route path="inbox/:id" element={<InboxLink />} />
           <Route path="radar" element={<AttentionPage radar />} />
           <Route path="painel" element={<AttentionPage />} />
           <Route path="contacts" element={<ContactsPage />} />
